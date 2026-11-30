@@ -14,8 +14,8 @@ struct FanOption {
 };
 
 static const FanOption FAN_OPTIONS[] = {
-    {"Turbo", FanMode::TURBO}, {"High", FanMode::HIGH}, {"Mid-High", FanMode::MID_HIGH},
-    {"Mid", FanMode::MID}, {"Mid-Low", FanMode::MID_LOW}, {"Low", FanMode::LOW},
+    {"Turbo", FanMode::TURBO}, {"High", FanMode::HIGH_SPEED}, {"Mid-High", FanMode::MID_HIGH},
+    {"Mid", FanMode::MID}, {"Mid-Low", FanMode::MID_LOW}, {"Low", FanMode::LOW_SPEED},
     {"Mute", FanMode::MUTE}, {"Auto", FanMode::AUTO},
 };
 

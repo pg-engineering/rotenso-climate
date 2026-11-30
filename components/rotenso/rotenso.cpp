@@ -200,7 +200,7 @@ namespace esphome
           fan_speed_code = 0x05;
           preset = climate::CLIMATE_PRESET_BOOST;
           break;
-        case FanMode::HIGH:
+        case FanMode::HIGH_SPEED:
           fan_mode = climate::CLIMATE_FAN_HIGH;
           fan_speed_code = 0x05;
           break;
@@ -216,7 +216,7 @@ namespace esphome
           fan_mode = climate::CLIMATE_FAN_LOW;
           fan_speed_code = 0x06;
           break;
-        case FanMode::LOW:
+        case FanMode::LOW_SPEED:
           fan_mode = climate::CLIMATE_FAN_LOW;
           fan_speed_code = 0x02;
           break;

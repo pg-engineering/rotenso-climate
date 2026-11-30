@@ -58,7 +58,7 @@ ParsedClimateState parse_status(const std::vector<uint8_t> &buffer) {
         break;
       case 0x9:
         result.fan_mode = climate::CLIMATE_FAN_LOW;
-        result.fan_state = FanMode::LOW;
+        result.fan_state = FanMode::LOW_SPEED;
         result.fan_speed_code = 0x02;
         break;
       case 0xC:
@@ -78,7 +78,7 @@ ParsedClimateState parse_status(const std::vector<uint8_t> &buffer) {
         break;
       case 0xB:
         result.fan_mode = climate::CLIMATE_FAN_HIGH;
-        result.fan_state = FanMode::HIGH;
+        result.fan_state = FanMode::HIGH_SPEED;
         result.fan_speed_code = 0x05;
         break;
       default: result.fan_mode = climate::CLIMATE_FAN_AUTO; break;
