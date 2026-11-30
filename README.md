@@ -37,8 +37,9 @@ For the current command and status byte maps, captured examples, and remaining u
 
 - [x] Receiving state updates
 - [x] Mode selection (Off, Cool, Heat, Fan)
-- [x] Preset selection (Eco, Turbo)
 - [x] Set fan speed (Auto, Low, Mid, High)
+- [x] Custom Fan speed setting (Fan speed from 1-5, auto, mute, turbo) instead of mapping to ESPHome default ones
+- [x] Preset selection (Eco, Turbo)
 - [x] Set temperature with decimal (0.5\*C changes)
 - [x] Vertical and horizontal vane position and swing range
 
@@ -50,7 +51,6 @@ For the current command and status byte maps, captured examples, and remaining u
 
 ### Common AC functionality:
 
-- [ ] Custom Fan speed setting (Fan speed from 1-5, auto) instead of mapping to ESPHome default ones
 - [ ] On/Off display on indoor unit
 - [ ] On/Off Beeper
 - [ ] Function Sleep
