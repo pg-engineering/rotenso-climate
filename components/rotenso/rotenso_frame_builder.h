@@ -18,6 +18,7 @@ class RotensoFrameBuilder {
                           const SwingState &vertical_swing, const SwingState &horizontal_swing);
 
   std::array<uint8_t, FRAME_LENGTH> build_frame();
+  void set_fan_speed_code(uint8_t code);
 
  private:
   std::array<uint8_t, FRAME_LENGTH> frame_;

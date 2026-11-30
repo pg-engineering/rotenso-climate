@@ -8,6 +8,7 @@
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/uart/uart.h"
 #include "rotenso_frame_builder.h"
+#include "rotenso_fan_select.h"
 
 namespace esphome {
 namespace rotenso {
@@ -25,6 +26,12 @@ class RotensoClimate : public climate::Climate, public PollingComponent, public 
     select->set_parent(this, false);
   }
   void set_swing_state(bool vertical, const SwingState &state);
+  void set_fan_select(RotensoFanSelect *select) {
+    this->fan_select_ = select;
+    select->set_parent(this);
+  }
+  void set_fan_state(FanMode state);
+  FanMode get_fan_state() const { return this->fan_state_; }
   SwingState get_swing_state(bool vertical) const {
     return vertical ? this->vertical_swing_ : this->horizontal_swing_;
   }
@@ -51,6 +58,7 @@ class RotensoClimate : public climate::Climate, public PollingComponent, public 
     climate::ClimateMode mode{climate::CLIMATE_MODE_OFF};
     float temperature{0};
     climate::ClimateFanMode fan_mode{climate::CLIMATE_FAN_AUTO};
+    uint8_t fan_speed_code{0xFF};
     climate::ClimatePreset preset{climate::CLIMATE_PRESET_NONE};
     SwingState vertical_swing;
     SwingState horizontal_swing;
@@ -75,6 +83,9 @@ class RotensoClimate : public climate::Climate, public PollingComponent, public 
   PendingControl in_flight_control_;
   SwingState vertical_swing_;
   SwingState horizontal_swing_;
+  FanMode fan_state_{FanMode::UNKNOWN};
+  uint8_t fan_speed_code_{0xFF};
+  RotensoFanSelect *fan_select_{nullptr};
   RotensoSwingSelect *vertical_swing_select_{nullptr};
   RotensoSwingSelect *horizontal_swing_select_{nullptr};
   std::array<uint8_t, RotensoFrameBuilder::FRAME_LENGTH> control_frame_{};

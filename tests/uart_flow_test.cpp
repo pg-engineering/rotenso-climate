@@ -463,6 +463,169 @@ static void test_unknown_swing_preserves_flags() {
   assert(climate.transmitted.size() == 2);
 }
 
+static std::vector<uint8_t> fan_status(uint8_t command, uint8_t preset_mode, uint8_t fan_temperature,
+                                       uint8_t mute_flag) {
+  auto frame = status(command, CLIMATE_MODE_FAN_ONLY, CLIMATE_FAN_AUTO, 26);
+  frame[7] = preset_mode;
+  frame[8] = fan_temperature;
+  frame[33] = mute_flag;
+  frame.back() = 0;
+  for (size_t i = 0; i + 1 < frame.size(); i++) frame.back() ^= frame[i];
+  return frame;
+}
+
+static void test_captured_fan_selections() {
+  // The eight SET and status pairs in uart-capture-both.txt, in app order.
+  struct Capture {
+    const char *option;
+    uint8_t set_mode;
+    uint8_t set_fan;
+    uint8_t status_mode;
+    uint8_t status_fan;
+    uint8_t status_mute;
+    uint8_t checksum;
+  };
+  const Capture captures[] = {
+      {"Turbo",    0x47, 0x05, 0xB2, 0xBA, 0x00, 0x6B},
+      {"High",     0x07, 0x05, 0x32, 0xBA, 0x00, 0x2B},
+      {"Mid-High", 0x07, 0x07, 0x32, 0xDA, 0x00, 0x29},
+      {"Mid",      0x07, 0x03, 0x32, 0xAA, 0x00, 0x2D},
+      {"Mid-Low",  0x07, 0x06, 0x32, 0xCA, 0x00, 0x28},
+      {"Low",      0x07, 0x02, 0x32, 0x9A, 0x00, 0x2C},
+      {"Mute",     0x87, 0x02, 0x32, 0x9A, 0x80, 0xAC},
+      {"Auto",     0x07, 0x00, 0x32, 0x8A, 0x00, 0x2E},
+  };
+  const std::vector<uint8_t> baseline = {
+      0xBB, 0x00, 0x01, 0x03, 0x21, 0x00, 0x00, 0x64, 0x07, 0x55,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x2E};
+  for (const auto &capture : captures) {
+    fake_millis = 100;
+    TestClimate climate;
+    esphome::rotenso::RotensoFanSelect fan;
+    climate.set_fan_select(&fan);
+    climate.setup();
+    climate.loop();
+    receive(climate, fan_status(0x04, 0x32, 0x8A, 0x00), 110);
+    assert(fan.state == "Auto");
+    fan.make_test_call(capture.option);
+    tick(climate, 160);
+    assert(climate.transmitted.size() == 2);
+    auto expected = baseline;
+    expected[8] = capture.set_mode;
+    expected[10] = capture.set_fan;
+    expected[38] = capture.checksum;
+    assert(climate.transmitted.back() == expected);
+    assert_checksum(climate.transmitted.back());
+
+    receive(climate, fan_status(0x03, capture.status_mode, capture.status_fan, capture.status_mute), 170);
+    assert(fan.state == capture.option);
+
+    // A temperature-only change must retain intermediate speeds and special flags.
+    ClimateCall temperature;
+    temperature.target_temperature = 25.0f;
+    climate.call(temperature);
+    tick(climate, 220);
+    assert(climate.transmitted.size() == 3);
+    assert(climate.transmitted.back()[8] == capture.set_mode);
+    assert(climate.transmitted.back()[10] == capture.set_fan);
+    assert_checksum(climate.transmitted.back());
+  }
+}
+
+static void test_fan_selection_queue() {
+  fake_millis = 100;
+  TestClimate climate;
+  esphome::rotenso::RotensoFanSelect fan;
+  climate.set_fan_select(&fan);
+  climate.setup();
+  climate.loop();
+
+  // Coalesce selections until the first state is available.
+  fan.make_test_call("Mid-High");
+  fan.make_test_call("Mid-Low");
+  receive(climate, fan_status(0x04, 0x32, 0x8A, 0x00), 110);
+  tick(climate, 160);
+  assert(climate.transmitted.size() == 2 && climate.transmitted.back()[10] == 0x06);
+
+  // A later selection waits for the in-flight SET and carries its own flags.
+  fan.make_test_call("Turbo");
+  receive(climate, fan_status(0x03, 0x32, 0xCA, 0x00), 170);
+  assert(fan.state == "Mid-Low");
+  tick(climate, 220);
+  assert(climate.transmitted.size() == 3);
+  assert(climate.transmitted.back()[8] == 0x47 && climate.transmitted.back()[10] == 0x05);
+  receive(climate, fan_status(0x03, 0xB2, 0xBA, 0x00), 230);
+  assert(fan.state == "Turbo");
+
+  fan.make_test_call("Unknown");
+  tick(climate, 280);
+  assert(climate.transmitted.size() == 3);
+}
+
+static void test_fan_selector_and_climate_controls() {
+  fake_millis = 100;
+  TestClimate climate;
+  esphome::rotenso::RotensoFanSelect fan;
+  climate.set_fan_select(&fan);
+  climate.setup();
+  climate.loop();
+  receive(climate, fan_status(0x04, 0x32, 0xCA, 0x00), 110);
+  assert(fan.state == "Mid-Low");
+
+  // A generic climate preset preserves the exact intermediate fan speed.
+  ClimateCall boost;
+  boost.preset = CLIMATE_PRESET_BOOST;
+  climate.call(boost);
+  tick(climate, 160);
+  assert(climate.transmitted.size() == 2);
+  assert(climate.transmitted.back()[8] == 0x47 && climate.transmitted.back()[10] == 0x06);
+
+  // Selector and temperature changes queued while the preset is in flight coalesce.
+  fan.make_test_call("High");
+  ClimateCall temperature;
+  temperature.target_temperature = 25;
+  climate.call(temperature);
+  receive(climate, fan_status(0x03, 0xB2, 0xCA, 0x00), 170);
+  tick(climate, 220);
+  assert(climate.transmitted.size() == 3);
+  assert(climate.transmitted.back()[8] == 0x07 && climate.transmitted.back()[9] == 0x56);
+  assert(climate.transmitted.back()[10] == 0x05);
+  assert_checksum(climate.transmitted.back());
+  auto high = fan_status(0x03, 0x32, 0xB9, 0x00);
+  receive(climate, high, 230);
+  assert(fan.state == "High");
+
+  // Existing generic fan controls continue to select standard fan speeds.
+  ClimateCall low;
+  low.fan_mode = CLIMATE_FAN_LOW;
+  climate.call(low);
+  tick(climate, 280);
+  assert(climate.transmitted.size() == 4);
+  assert(climate.transmitted.back()[8] == 0x07 && climate.transmitted.back()[10] == 0x02);
+  receive(climate, fan_status(0x03, 0x32, 0x99, 0x00), 290);
+  assert(fan.state == "Low");
+}
+
+static void test_fan_selector_preserves_swing() {
+  fake_millis = 100;
+  TestClimate climate;
+  esphome::rotenso::RotensoFanSelect fan;
+  climate.set_fan_select(&fan);
+  climate.setup();
+  climate.loop();
+  receive(climate, status(0x04, CLIMATE_MODE_HEAT, CLIMATE_FAN_LOW, 24, CLIMATE_PRESET_NONE,
+                          SwingState{0x18, true}, SwingState{0x18, true}), 110);
+  fan.make_test_call("Mid-High");
+  tick(climate, 160);
+  assert(climate.transmitted.size() == 2);
+  const auto &command = climate.transmitted.back();
+  assert(command[10] == 0x3F && command[11] == 0x08);
+  assert(command[32] == 0x18 && command[33] == 0x98);
+  assert_checksum(command);
+}
+
 int main() {
   test_initial_state_fragmentation_and_preserved_fan();
   test_rapid_changes_and_old_heartbeat();
@@ -476,5 +639,9 @@ int main() {
   test_captured_swing_response();
   test_swing_queue_and_preservation();
   test_unknown_swing_preserves_flags();
+  test_captured_fan_selections();
+  test_fan_selection_queue();
+  test_fan_selector_and_climate_controls();
+  test_fan_selector_preserves_swing();
   std::cout << "UART flow tests passed\n";
 }

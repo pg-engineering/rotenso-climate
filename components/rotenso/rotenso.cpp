@@ -135,6 +135,13 @@ namespace esphome
       {
         this->pending_control_.has_fan_mode = true;
         this->pending_control_.fan_mode = *call.get_fan_mode();
+        switch (*call.get_fan_mode())
+        {
+          case climate::CLIMATE_FAN_LOW: this->pending_control_.fan_speed_code = 0x02; break;
+          case climate::CLIMATE_FAN_MEDIUM: this->pending_control_.fan_speed_code = 0x03; break;
+          case climate::CLIMATE_FAN_HIGH: this->pending_control_.fan_speed_code = 0x05; break;
+          default: this->pending_control_.fan_speed_code = 0x00; break;
+        }
       }
 
       if (call.get_preset().has_value())
@@ -180,6 +187,60 @@ namespace esphome
       ESP_LOGD(TAG, "Queued %s louver change", vertical ? "vertical" : "horizontal");
     }
 
+    void RotensoClimate::set_fan_state(FanMode state)
+    {
+      auto &change = this->pending_control_;
+      climate::ClimateFanMode fan_mode;
+      uint8_t fan_speed_code;
+      climate::ClimatePreset preset = climate::CLIMATE_PRESET_NONE;
+      switch (state)
+      {
+        case FanMode::TURBO:
+          fan_mode = climate::CLIMATE_FAN_HIGH;
+          fan_speed_code = 0x05;
+          preset = climate::CLIMATE_PRESET_BOOST;
+          break;
+        case FanMode::HIGH:
+          fan_mode = climate::CLIMATE_FAN_HIGH;
+          fan_speed_code = 0x05;
+          break;
+        case FanMode::MID_HIGH:
+          fan_mode = climate::CLIMATE_FAN_HIGH;
+          fan_speed_code = 0x07;
+          break;
+        case FanMode::MID:
+          fan_mode = climate::CLIMATE_FAN_MEDIUM;
+          fan_speed_code = 0x03;
+          break;
+        case FanMode::MID_LOW:
+          fan_mode = climate::CLIMATE_FAN_LOW;
+          fan_speed_code = 0x06;
+          break;
+        case FanMode::LOW:
+          fan_mode = climate::CLIMATE_FAN_LOW;
+          fan_speed_code = 0x02;
+          break;
+        case FanMode::MUTE:
+          fan_mode = climate::CLIMATE_FAN_LOW;
+          fan_speed_code = 0x02;
+          preset = climate::CLIMATE_PRESET_ECO;
+          break;
+        case FanMode::AUTO:
+          fan_mode = climate::CLIMATE_FAN_AUTO;
+          fan_speed_code = 0x00;
+          break;
+        case FanMode::UNKNOWN:
+        default:
+          return;
+      }
+      change.has_fan_mode = true;
+      change.fan_mode = fan_mode;
+      change.fan_speed_code = fan_speed_code;
+      change.has_preset = true;
+      change.preset = preset;
+      ESP_LOGD(TAG, "Queued fan selection");
+    }
+
     SwingState RotensoClimate::get_desired_swing_state(bool vertical) const
     {
       if (vertical ? this->pending_control_.has_vertical_swing : this->pending_control_.has_horizontal_swing)
@@ -204,6 +265,9 @@ namespace esphome
           change.has_preset ? change.preset : this->preset.value_or(climate::CLIMATE_PRESET_NONE),
           change.has_vertical_swing ? change.vertical_swing : this->vertical_swing_,
           change.has_horizontal_swing ? change.horizontal_swing : this->horizontal_swing_);
+      uint8_t fan_speed_code = change.has_fan_mode ? change.fan_speed_code : this->fan_speed_code_;
+      if (fan_speed_code != 0xFF)
+        builder.set_fan_speed_code(fan_speed_code);
       this->control_frame_ = builder.build_frame();
       ESP_LOGD(TAG, "Sending climate control command");
       this->write_array(this->control_frame_.data(), this->control_frame_.size());
@@ -295,7 +359,8 @@ namespace esphome
         const auto &change = this->in_flight_control_;
         if ((change.has_mode && change.mode != parsed.mode) ||
             (change.has_temperature && std::fabs(change.temperature - parsed.temperature) > 0.01f) ||
-            (change.has_fan_mode && change.fan_mode != parsed.fan_mode) ||
+            (change.has_fan_mode && (change.fan_mode != parsed.fan_mode ||
+                                     (parsed.fan_speed_code != 0xFF && change.fan_speed_code != parsed.fan_speed_code))) ||
             (change.has_preset && change.preset != parsed.preset) ||
             (change.has_vertical_swing && !swing_states_match(true, change.vertical_swing, parsed.vertical_swing)) ||
             (change.has_horizontal_swing && !swing_states_match(false, change.horizontal_swing, parsed.horizontal_swing)))
@@ -305,8 +370,9 @@ namespace esphome
             ESP_LOGW(TAG, "  Mode: requested %d, reported %d", static_cast<int>(change.mode), static_cast<int>(parsed.mode));
           if (change.has_temperature && std::fabs(change.temperature - parsed.temperature) > 0.01f)
             ESP_LOGW(TAG, "  Temperature: requested %.1f, reported %.1f", change.temperature, parsed.temperature);
-          if (change.has_fan_mode && change.fan_mode != parsed.fan_mode)
-            ESP_LOGW(TAG, "  Fan: requested %d, reported %d", static_cast<int>(change.fan_mode), static_cast<int>(parsed.fan_mode));
+          if (change.has_fan_mode && (change.fan_mode != parsed.fan_mode ||
+                                      change.fan_speed_code != parsed.fan_speed_code))
+            ESP_LOGW(TAG, "  Fan: requested code 0x%02X, reported 0x%02X", change.fan_speed_code, parsed.fan_speed_code);
           if (change.has_preset && change.preset != parsed.preset)
             ESP_LOGW(TAG, "  Preset: requested %d, reported %d", static_cast<int>(change.preset), static_cast<int>(parsed.preset));
           if (change.has_vertical_swing && !swing_states_match(true, change.vertical_swing, parsed.vertical_swing))
@@ -318,6 +384,8 @@ namespace esphome
 
       this->mode = parsed.mode;
       this->fan_mode = parsed.fan_mode;
+      this->fan_state_ = parsed.fan_state;
+      this->fan_speed_code_ = parsed.fan_speed_code;
       this->target_temperature = parsed.temperature;
       this->preset = parsed.preset;
       this->vertical_swing_ = parsed.vertical_swing;
@@ -329,6 +397,8 @@ namespace esphome
         this->vertical_swing_select_->publish_swing_state(this->vertical_swing_);
       if (this->horizontal_swing_select_ != nullptr)
         this->horizontal_swing_select_->publish_swing_state(this->horizontal_swing_);
+      if (this->fan_select_ != nullptr)
+        this->fan_select_->publish_fan_state(this->fan_state_);
       this->have_state_ = true;
       if (frame[3] == 0x04 || (control_response && !refresh_after_retry))
         this->need_status_refresh_ = false;

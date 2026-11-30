@@ -6,6 +6,7 @@ Run from the repository root with a C++17 compiler:
 c++ -std=c++17 -Wall -Wextra -Itests/stubs -Icomponents/rotenso tests/uart_flow_test.cpp \
   components/rotenso/rotenso.cpp components/rotenso/frame_parser.cpp \
   components/rotenso/rotenso_frame_builder.cpp components/rotenso/rotenso_swing.cpp \
+  components/rotenso/rotenso_fan_select.cpp \
   -o /tmp/rotenso-uart-flow-test
 /tmp/rotenso-uart-flow-test
 ```

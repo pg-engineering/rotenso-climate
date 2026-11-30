@@ -153,6 +153,24 @@ climate:
       id: horizontal_vane
 ```
 
+### Fan speed control
+
+Each climate entity also creates a `<climate name> Fan speed` select with Auto, Low, Mid-Low, Mid, Mid-High, High, Turbo, and Mute. The select updates from AC status and supports all eight settings captured from the phone app. `Unknown` indicates an unrecognized status and cannot be selected as a command. The climate entity's standard fan controls remain available.
+
+To customize the select name or assign an ID, add the optional `fan_select` entry under the climate configuration:
+
+```yaml
+climate:
+  - platform: rotenso
+    uart_id: uart_bus
+    name: "Rotenso AC"
+    fan_select:
+      name: "Fan speed"
+      id: fan_speed
+```
+
+Rebuild and flash the ESPHome device to add the new select entity in Home Assistant.
+
 
 ## Check for this WiFi module, if you have it, then it'll problably will work for you too
 
