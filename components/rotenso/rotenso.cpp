@@ -294,7 +294,9 @@ namespace esphome
       const auto &change = this->in_flight_control_;
       const auto mode = change.has_mode ? change.mode : this->mode;
       const auto preset = change.has_preset ? change.preset : this->preset.value_or(climate::CLIMATE_PRESET_NONE);
-      RotensoFrameBuilder builder;
+
+      RotensoFrameBuilder builder;    
+
       builder.from_climate_state(
           mode,
           change.has_temperature ? change.temperature : this->target_temperature,
@@ -304,11 +306,12 @@ namespace esphome
           change.has_vertical_swing ? change.vertical_swing : this->vertical_swing_,
           change.has_horizontal_swing ? change.horizontal_swing : this->horizontal_swing_,
           change.display_on.value_or(this->display_on_));
-          change.has_horizontal_swing ? change.horizontal_swing : this->horizontal_swing_);
+
       uint8_t fan_speed_code = mode == climate::CLIMATE_MODE_DRY ? 0x02 :
           (change.has_fan_mode ? change.fan_speed_code : this->fan_speed_code_);
       if (fan_speed_code != 0xFF)
         builder.set_fan_speed_code(fan_speed_code);
+
       this->control_frame_ = builder.build_frame();
       ESP_LOGD(TAG, "Sending climate control command");
       this->write_array(this->control_frame_.data(), this->control_frame_.size());
