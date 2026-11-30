@@ -98,7 +98,7 @@ The spreadsheet's SET annotation describes the checksum as XOR of bytes 0–38. 
 
 In `Rotenso.xlsx`, the SET clears byte 7 bit 6 (`40`), giving `24`. The other SET sets it again, giving `64`. Both commands keep the AC power bit (`04`) set. The only other difference is the XOR checksum at byte 38 (`E0` versus `A0`).
 
-The corresponding AC replies report byte 7 as `12` and `32`. The two GET replies before and after the first SET show the same `32` → `12` transition. Status byte 7 bit 5 (`20`) reports the display setting, while bit 4 (`10`) reports AC power. The ESPHome switch publishes the reported display setting and carries it into subsequent SETs.
+The corresponding AC replies report byte 7 as `12` and `32`. The two GET replies before and after the first SET show the same `32` → `12` transition. Status byte 7 bit 5 (`20`) reports the display setting, while bit 4 (`10`) reports AC power. However, when a subsequent non-display command is sent (even with byte 7 = `24`), the AC physically turns its display back on while continuing to report `12` in status responses. Because of this, the ESPHome component exposes separate stateless display-off and display-on buttons and sends `display_on = true` (`64`/`60`) on all other commands.
 
 ### SET byte 8: mode and preset
 

@@ -42,7 +42,7 @@ For the current command and status byte maps, captured examples, and remaining u
 - [x] Preset selection (Eco, Turbo)
 - [x] Set temperature with decimal (0.5\*C changes)
 - [x] Vertical and horizontal vane position and swing range
-- [x] Indoor display on/off
+- [x] Indoor display on/off buttons
 
 ## ToDo:
 
@@ -52,7 +52,6 @@ For the current command and status byte maps, captured examples, and remaining u
 
 ### Common AC functionality:
 
-- [ ] On/Off display on indoor unit
 - [ ] On/Off Beeper
 - [ ] Function Sleep
 
@@ -113,12 +112,15 @@ For an existing local installation, update the copied files from `components/rot
 
 ### Indoor display
 
-Each climate entity adds a Home Assistant switch named `<climate name> Display`. It controls the indoor display independently of AC power and follows the display setting reported by the AC. To customize the name or use the switch in ESPHome automations, add this under your existing Rotenso climate entry:
+Each climate entity adds two Home Assistant buttons named `<climate name> Display off` and `<climate name> Display on`. They turn the indoor unit's display off or on independently of AC power. Because the AC physically turns its display back on whenever another command is received, these are exposed as stateless buttons rather than a switch. To customize their names or use them in ESPHome automations, add this under your existing Rotenso climate entry:
 
 ```yaml
-    display_switch:
-      name: "Indoor display"
-      id: rotenso_display
+    display_off_button:
+      name: "Indoor display off"
+      id: rotenso_display_off
+    display_on_button:
+      name: "Indoor display on"
+      id: rotenso_display_on
 ```
 
 ### Vane controls

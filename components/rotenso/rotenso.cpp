@@ -17,9 +17,9 @@ namespace esphome
     static constexpr uint32_t BUS_QUIET_MS = 50;
     static constexpr uint8_t MAX_CONTROL_RETRIES = 1;
 
-    void RotensoDisplaySwitch::write_state(bool state)
+    void RotensoDisplayButton::press_action()
     {
-      this->parent_->set_display_state(state);
+      this->parent_->set_display_state(this->display_on_);
     }
 
     void RotensoClimate::setup()
@@ -295,8 +295,7 @@ namespace esphome
       const auto mode = change.has_mode ? change.mode : this->mode;
       const auto preset = change.has_preset ? change.preset : this->preset.value_or(climate::CLIMATE_PRESET_NONE);
 
-      RotensoFrameBuilder builder;    
-
+      RotensoFrameBuilder builder;
       builder.from_climate_state(
           mode,
           change.has_temperature ? change.temperature : this->target_temperature,
@@ -305,7 +304,7 @@ namespace esphome
               ? climate::CLIMATE_PRESET_NONE : preset,
           change.has_vertical_swing ? change.vertical_swing : this->vertical_swing_,
           change.has_horizontal_swing ? change.horizontal_swing : this->horizontal_swing_,
-          change.display_on.value_or(this->display_on_));
+          change.display_on.value_or(true));
 
       uint8_t fan_speed_code = mode == climate::CLIMATE_MODE_DRY ? 0x02 :
           (change.has_fan_mode ? change.fan_speed_code : this->fan_speed_code_);
@@ -437,7 +436,6 @@ namespace esphome
       this->preset = parsed.preset;
       this->vertical_swing_ = parsed.vertical_swing;
       this->horizontal_swing_ = parsed.horizontal_swing;
-      this->display_on_ = parsed.display_on;
       this->swing_mode = parsed.vertical_swing.moving
           ? (parsed.horizontal_swing.moving ? climate::CLIMATE_SWING_BOTH : climate::CLIMATE_SWING_VERTICAL)
           : (parsed.horizontal_swing.moving ? climate::CLIMATE_SWING_HORIZONTAL : climate::CLIMATE_SWING_OFF);
@@ -445,8 +443,8 @@ namespace esphome
         this->vertical_swing_select_->publish_swing_state(this->vertical_swing_);
       if (this->horizontal_swing_select_ != nullptr)
         this->horizontal_swing_select_->publish_swing_state(this->horizontal_swing_);
-      if (this->display_switch_ != nullptr)
-        this->display_switch_->publish_state(this->display_on_);
+      if (this->fan_select_ != nullptr)
+        this->fan_select_->publish_fan_state(this->fan_state_);
       this->have_state_ = true;
       if (frame[3] == 0x04 || (control_response && !refresh_after_retry))
         this->need_status_refresh_ = false;

@@ -1,22 +1,23 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import uart, climate, select, switch
+from esphome.components import uart, climate, select, button
 from esphome.const import CONF_ID, CONF_NAME, CONF_UART_ID
 
 CODEOWNERS = ["Pablo"]
 DEPENDENCIES  = ["climate", "uart"]
-AUTO_LOAD = ["sensor", "select", "switch"]
+AUTO_LOAD = ["sensor", "select", "button"]
 
 rotenso_ns = cg.esphome_ns.namespace('rotenso')
 RotensoClimate = rotenso_ns.class_('RotensoClimate', climate.Climate, cg.Component, uart.UARTDevice)
 RotensoSwingSelect = rotenso_ns.class_('RotensoSwingSelect', select.Select)
 RotensoFanSelect = rotenso_ns.class_('RotensoFanSelect', select.Select)
-RotensoDisplaySwitch = rotenso_ns.class_('RotensoDisplaySwitch', switch.Switch)
+RotensoDisplayButton = rotenso_ns.class_('RotensoDisplayButton', button.Button)
 
 CONF_VERTICAL_SWING_SELECT = "vertical_swing_select"
 CONF_HORIZONTAL_SWING_SELECT = "horizontal_swing_select"
 CONF_FAN_SELECT = "fan_select"
-CONF_DISPLAY_SWITCH = "display_switch"
+CONF_DISPLAY_OFF_BUTTON = "display_off_button"
+CONF_DISPLAY_ON_BUTTON = "display_on_button"
 
 POSITION_OPTIONS = ["Stopped"] + [f"Position {i}" for i in range(1, 6)]
 VERTICAL_OPTIONS = POSITION_OPTIONS + ["Swing 1-3", "Swing 3-5", "Swing 1-5", "Unknown"]
@@ -28,10 +29,17 @@ def add_entity_defaults(config):
     if not isinstance(config, dict):
         return config
     name = config.get(CONF_NAME) or str(config.get(CONF_ID) or "Rotenso")
-    config.setdefault(CONF_VERTICAL_SWING_SELECT, {"name": f"{name} Vertical vane"})
-    config.setdefault(CONF_HORIZONTAL_SWING_SELECT, {"name": f"{name} Horizontal vane"})
-    config.setdefault(CONF_FAN_SELECT, {"name": f"{name} Fan speed"})
-    config.setdefault(CONF_DISPLAY_SWITCH, {"name": f"{name} Display"})
+    defaults = {
+        CONF_VERTICAL_SWING_SELECT: (f"{name} Vertical vane", "mdi:arrow-up-down"),
+        CONF_HORIZONTAL_SWING_SELECT: (f"{name} Horizontal vane", "mdi:arrow-left-right"),
+        CONF_FAN_SELECT: (f"{name} Fan speed", "mdi:fan"),
+        CONF_DISPLAY_OFF_BUTTON: (f"{name} Display off", "mdi:led-off"),
+        CONF_DISPLAY_ON_BUTTON: (f"{name} Display on", "mdi:led-on"),
+    }
+    for key, (entity_name, icon) in defaults.items():
+        entry = config.setdefault(key, {"name": entity_name})
+        if isinstance(entry, dict):
+            entry.setdefault("icon", icon)
     return config
 
 
@@ -44,7 +52,8 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_VERTICAL_SWING_SELECT): select.select_schema(RotensoSwingSelect),
             cv.Optional(CONF_HORIZONTAL_SWING_SELECT): select.select_schema(RotensoSwingSelect),
             cv.Optional(CONF_FAN_SELECT): select.select_schema(RotensoFanSelect),
-            cv.Optional(CONF_DISPLAY_SWITCH): switch.switch_schema(RotensoDisplaySwitch),
+            cv.Optional(CONF_DISPLAY_OFF_BUTTON): button.button_schema(RotensoDisplayButton),
+            cv.Optional(CONF_DISPLAY_ON_BUTTON): button.button_schema(RotensoDisplayButton),
         }
     ).extend(cv.COMPONENT_SCHEMA)
 )
@@ -60,6 +69,8 @@ async def to_code(config):
     cg.add(var.set_vertical_swing_select(vertical))
     cg.add(var.set_horizontal_swing_select(horizontal))
     cg.add(var.set_fan_select(fan))
-    display = await switch.new_switch(config[CONF_DISPLAY_SWITCH])
-    cg.add(var.set_display_switch(display))
+    display_off = await button.new_button(config[CONF_DISPLAY_OFF_BUTTON])
+    display_on = await button.new_button(config[CONF_DISPLAY_ON_BUTTON])
+    cg.add(var.set_display_off_button(display_off))
+    cg.add(var.set_display_on_button(display_on))
 
