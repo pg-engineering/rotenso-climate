@@ -30,7 +30,8 @@ static std::vector<uint8_t> status(uint8_t command, ClimateMode mode, ClimateFan
   frame[3] = command;
   frame[4] = 55;
   frame[5] = 0x04;
-  uint8_t mode_code = mode == CLIMATE_MODE_HEAT ? 4 : mode == CLIMATE_MODE_FAN_ONLY ? 2 : 1;
+  uint8_t mode_code = mode == CLIMATE_MODE_HEAT ? 4 : mode == CLIMATE_MODE_FAN_ONLY ? 2 :
+                      mode == CLIMATE_MODE_DRY ? 3 : 1;
   uint8_t state = mode == CLIMATE_MODE_OFF ? 0x20 : preset == CLIMATE_PRESET_ECO ? 0x70 :
                                                    preset == CLIMATE_PRESET_BOOST ? 0xB0 : 0x30;
   frame[7] = state | mode_code;
@@ -626,6 +627,135 @@ static void test_fan_selector_preserves_swing() {
   assert_checksum(command);
 }
 
+static void test_dry_restricts_fan_controls() {
+  fake_millis = 100;
+  TestClimate climate;
+  esphome::rotenso::RotensoFanSelect fan;
+  climate.set_fan_select(&fan);
+  climate.setup();
+  climate.loop();
+  receive(climate, status(0x04, CLIMATE_MODE_DRY, CLIMATE_FAN_LOW, 24), 110);
+  assert(climate.mode == CLIMATE_MODE_DRY && fan.state == "Low");
+
+  for (const char *option : {"Auto", "Mid-Low", "Mid", "Mid-High", "High", "Turbo", "Mute"})
+    fan.make_test_call(option);
+  ClimateCall standard_high;
+  standard_high.fan_mode = CLIMATE_FAN_HIGH;
+  climate.call(standard_high);
+  ClimateCall boost;
+  boost.preset = CLIMATE_PRESET_BOOST;
+  climate.call(boost);
+  ClimateCall mute;
+  mute.preset = CLIMATE_PRESET_ECO;
+  climate.call(mute);
+  tick(climate, 160);
+  assert(climate.transmitted.size() == 1 && fan.state == "Low");
+
+  fan.make_test_call("Low");
+  tick(climate, 210);
+  assert(climate.transmitted.size() == 2);
+  assert((climate.transmitted.back()[8] & 0x0F) == 0x02);
+  assert((climate.transmitted.back()[10] & 0x07) == 0x02);
+  receive(climate, status(0x03, CLIMATE_MODE_DRY, CLIMATE_FAN_LOW, 24), 220);
+
+  // A remote mode change restores normal fan controls.
+  receive(climate, status(0x04, CLIMATE_MODE_COOL, CLIMATE_FAN_LOW, 24), 230);
+  fan.make_test_call("High");
+  tick(climate, 280);
+  assert(climate.transmitted.size() == 3);
+  assert((climate.transmitted.back()[10] & 0x07) == 0x05);
+}
+
+static void test_dry_mode_queued_controls() {
+  fake_millis = 100;
+  TestClimate climate;
+  esphome::rotenso::RotensoFanSelect fan;
+  climate.set_fan_select(&fan);
+  climate.setup();
+  climate.loop();
+  receive(climate, status(0x04, CLIMATE_MODE_COOL, CLIMATE_FAN_HIGH, 24), 110);
+
+  // A fan change queued before Dry must not leak into the Dry command.
+  fan.make_test_call("Turbo");
+  ClimateCall dry;
+  dry.mode = CLIMATE_MODE_DRY;
+  climate.call(dry);
+  fan.make_test_call("Turbo");
+  tick(climate, 160);
+  assert(climate.transmitted.size() == 2);
+  assert((climate.transmitted.back()[8] & 0x0F) == 0x02);
+  assert((climate.transmitted.back()[8] & 0xF0) == 0x00);
+  assert((climate.transmitted.back()[10] & 0x07) == 0x02);
+  receive(climate, status(0x03, CLIMATE_MODE_DRY, CLIMATE_FAN_LOW, 24), 170);
+
+  // A temperature-only change while Dry must retain the permitted speed.
+  ClimateCall temperature;
+  temperature.target_temperature = 25;
+  climate.call(temperature);
+  tick(climate, 220);
+  assert(climate.transmitted.size() == 3);
+  assert((climate.transmitted.back()[8] & 0x0F) == 0x02);
+  assert((climate.transmitted.back()[10] & 0x07) == 0x02);
+}
+
+static void test_dry_mode_inflight_transition() {
+  fake_millis = 100;
+  TestClimate climate;
+  esphome::rotenso::RotensoFanSelect fan;
+  climate.set_fan_select(&fan);
+  climate.setup();
+  climate.loop();
+  receive(climate, status(0x04, CLIMATE_MODE_COOL, CLIMATE_FAN_LOW, 24), 110);
+
+  ClimateCall dry;
+  dry.mode = CLIMATE_MODE_DRY;
+  climate.call(dry);
+  tick(climate, 160);
+  assert(climate.transmitted.size() == 2);
+  fan.make_test_call("High");
+  ClimateCall temperature;
+  temperature.target_temperature = 25;
+  climate.call(temperature);
+  receive(climate, status(0x03, CLIMATE_MODE_DRY, CLIMATE_FAN_LOW, 24), 170);
+  tick(climate, 220);
+  assert(climate.transmitted.size() == 3);
+  assert((climate.transmitted.back()[8] & 0x0F) == 0x02);
+  assert((climate.transmitted.back()[10] & 0x07) == 0x02);
+  assert(climate.transmitted.back()[9] == 0x56);
+}
+
+static void test_leaving_dry_mode_allows_queued_fan_change() {
+  fake_millis = 100;
+  TestClimate climate;
+  esphome::rotenso::RotensoFanSelect fan;
+  climate.set_fan_select(&fan);
+  climate.setup();
+  climate.loop();
+  receive(climate, status(0x04, CLIMATE_MODE_DRY, CLIMATE_FAN_LOW, 24), 110);
+
+  ClimateCall cool;
+  cool.mode = CLIMATE_MODE_COOL;
+  climate.call(cool);
+  tick(climate, 160);
+  assert(climate.transmitted.size() == 2);
+  fan.make_test_call("High");
+  receive(climate, status(0x03, CLIMATE_MODE_COOL, CLIMATE_FAN_LOW, 24), 170);
+  tick(climate, 220);
+  assert(climate.transmitted.size() == 3);
+  assert((climate.transmitted.back()[8] & 0x0F) == 0x03);
+  assert((climate.transmitted.back()[10] & 0x07) == 0x05);
+
+  // When both changes are still pending, send the requested fan with Cool.
+  receive(climate, status(0x03, CLIMATE_MODE_COOL, CLIMATE_FAN_HIGH, 24), 230);
+  receive(climate, status(0x04, CLIMATE_MODE_DRY, CLIMATE_FAN_LOW, 24), 240);
+  climate.call(cool);
+  fan.make_test_call("High");
+  tick(climate, 290);
+  assert(climate.transmitted.size() == 4);
+  assert((climate.transmitted.back()[8] & 0x0F) == 0x03);
+  assert((climate.transmitted.back()[10] & 0x07) == 0x05);
+}
+
 int main() {
   test_initial_state_fragmentation_and_preserved_fan();
   test_rapid_changes_and_old_heartbeat();
@@ -643,5 +773,9 @@ int main() {
   test_fan_selection_queue();
   test_fan_selector_and_climate_controls();
   test_fan_selector_preserves_swing();
+  test_dry_restricts_fan_controls();
+  test_dry_mode_queued_controls();
+  test_dry_mode_inflight_transition();
+  test_leaving_dry_mode_allows_queued_fan_change();
   std::cout << "UART flow tests passed\n";
 }

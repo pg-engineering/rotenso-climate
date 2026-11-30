@@ -131,7 +131,8 @@ namespace esphome
         this->pending_control_.temperature = *call.get_target_temperature();
       }
 
-      if (call.get_fan_mode().has_value())
+      if (call.get_fan_mode().has_value() &&
+          (this->get_desired_mode() != climate::CLIMATE_MODE_DRY || *call.get_fan_mode() == climate::CLIMATE_FAN_LOW))
       {
         this->pending_control_.has_fan_mode = true;
         this->pending_control_.fan_mode = *call.get_fan_mode();
@@ -144,7 +145,9 @@ namespace esphome
         }
       }
 
-      if (call.get_preset().has_value())
+      if (call.get_preset().has_value() &&
+          (this->get_desired_mode() != climate::CLIMATE_MODE_DRY ||
+           (*call.get_preset() != climate::CLIMATE_PRESET_BOOST && *call.get_preset() != climate::CLIMATE_PRESET_ECO)))
       {
         this->pending_control_.has_preset = true;
         this->pending_control_.preset = *call.get_preset();
@@ -187,8 +190,13 @@ namespace esphome
       ESP_LOGD(TAG, "Queued %s louver change", vertical ? "vertical" : "horizontal");
     }
 
-    void RotensoClimate::set_fan_state(FanMode state)
+    bool RotensoClimate::set_fan_state(FanMode state)
     {
+      if (this->get_desired_mode() == climate::CLIMATE_MODE_DRY && state != FanMode::LOW_SPEED)
+      {
+        ESP_LOGW(TAG, "Only Low fan speed is available in Dry mode");
+        return false;
+      }
       auto &change = this->pending_control_;
       climate::ClimateFanMode fan_mode;
       uint8_t fan_speed_code;
@@ -231,7 +239,7 @@ namespace esphome
           break;
         case FanMode::UNKNOWN:
         default:
-          return;
+          return false;
       }
       change.has_fan_mode = true;
       change.fan_mode = fan_mode;
@@ -239,6 +247,16 @@ namespace esphome
       change.has_preset = true;
       change.preset = preset;
       ESP_LOGD(TAG, "Queued fan selection");
+      return true;
+    }
+
+    climate::ClimateMode RotensoClimate::get_desired_mode() const
+    {
+      if (this->pending_control_.has_mode)
+        return this->pending_control_.mode;
+      if (this->request_ == Request::CONTROL && this->in_flight_control_.has_mode)
+        return this->in_flight_control_.mode;
+      return this->mode;
     }
 
     SwingState RotensoClimate::get_desired_swing_state(bool vertical) const
@@ -256,16 +274,32 @@ namespace esphome
       this->in_flight_control_ = this->pending_control_;
       this->pending_control_ = PendingControl{};
 
+      if ((this->in_flight_control_.has_mode ? this->in_flight_control_.mode : this->mode) == climate::CLIMATE_MODE_DRY)
+      {
+        if (this->in_flight_control_.has_fan_mode)
+        {
+          this->in_flight_control_.fan_mode = climate::CLIMATE_FAN_LOW;
+          this->in_flight_control_.fan_speed_code = 0x02;
+        }
+        if (this->in_flight_control_.has_preset &&
+            (this->in_flight_control_.preset == climate::CLIMATE_PRESET_BOOST ||
+             this->in_flight_control_.preset == climate::CLIMATE_PRESET_ECO))
+          this->in_flight_control_.preset = climate::CLIMATE_PRESET_NONE;
+      }
       const auto &change = this->in_flight_control_;
+      const auto mode = change.has_mode ? change.mode : this->mode;
+      const auto preset = change.has_preset ? change.preset : this->preset.value_or(climate::CLIMATE_PRESET_NONE);
       RotensoFrameBuilder builder;
       builder.from_climate_state(
-          change.has_mode ? change.mode : this->mode,
+          mode,
           change.has_temperature ? change.temperature : this->target_temperature,
           change.has_fan_mode ? change.fan_mode : this->fan_mode.value_or(climate::CLIMATE_FAN_AUTO),
-          change.has_preset ? change.preset : this->preset.value_or(climate::CLIMATE_PRESET_NONE),
+          mode == climate::CLIMATE_MODE_DRY && (preset == climate::CLIMATE_PRESET_BOOST || preset == climate::CLIMATE_PRESET_ECO)
+              ? climate::CLIMATE_PRESET_NONE : preset,
           change.has_vertical_swing ? change.vertical_swing : this->vertical_swing_,
           change.has_horizontal_swing ? change.horizontal_swing : this->horizontal_swing_);
-      uint8_t fan_speed_code = change.has_fan_mode ? change.fan_speed_code : this->fan_speed_code_;
+      uint8_t fan_speed_code = mode == climate::CLIMATE_MODE_DRY ? 0x02 :
+          (change.has_fan_mode ? change.fan_speed_code : this->fan_speed_code_);
       if (fan_speed_code != 0xFF)
         builder.set_fan_speed_code(fan_speed_code);
       this->control_frame_ = builder.build_frame();

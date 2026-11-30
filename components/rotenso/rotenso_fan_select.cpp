@@ -48,7 +48,8 @@ void RotensoFanSelect::control(const std::string &value) {
     this->publish_fan_state(this->parent_->get_fan_state());
     return;
   }
-  this->parent_->set_fan_state(mode);
+  if (!this->parent_->set_fan_state(mode))
+    this->publish_fan_state(this->parent_->get_fan_state());
 }
 
 }  // namespace rotenso

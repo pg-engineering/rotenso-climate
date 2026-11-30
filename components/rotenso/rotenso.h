@@ -30,7 +30,7 @@ class RotensoClimate : public climate::Climate, public PollingComponent, public 
     this->fan_select_ = select;
     select->set_parent(this);
   }
-  void set_fan_state(FanMode state);
+  bool set_fan_state(FanMode state);
   FanMode get_fan_state() const { return this->fan_state_; }
   SwingState get_swing_state(bool vertical) const {
     return vertical ? this->vertical_swing_ : this->horizontal_swing_;
@@ -46,6 +46,7 @@ class RotensoClimate : public climate::Climate, public PollingComponent, public 
   void parse_uart_response();
   void process_rx_buffer();
   void handle_frame(const std::vector<uint8_t> &frame);
+  climate::ClimateMode get_desired_mode() const;
   SwingState get_desired_swing_state(bool vertical) const;
 
   struct PendingControl {
