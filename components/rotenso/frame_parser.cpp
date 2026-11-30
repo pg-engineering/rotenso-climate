@@ -44,16 +44,50 @@ ParsedClimateState parse_status(const std::vector<uint8_t> &buffer) {
         default: result.preset = esphome::climate::CLIMATE_PRESET_NONE; break;
       }
 
+    // The captured Mute response sets bit 7 here while leaving byte 7 normal.
+    if ((buffer[33] & 0x80) && result.preset != climate::CLIMATE_PRESET_BOOST)
+      result.preset = climate::CLIMATE_PRESET_ECO;
+
     //parse fan speed
     uint8_t fan_raw = (buffer[8] >> 4) & 0x0F;
     switch (fan_raw) {
-      case 0x8: result.fan_mode = climate::CLIMATE_FAN_AUTO; break; // Fan Auto
-      case 0x9: result.fan_mode = climate::CLIMATE_FAN_LOW; break; // Fan 1 / Silent
-      case 0xC: result.fan_mode = climate::CLIMATE_FAN_LOW; break; // Fan 2
-      case 0xA: result.fan_mode = climate::CLIMATE_FAN_MEDIUM; break; // Fan 3
-      case 0xD: result.fan_mode = climate::CLIMATE_FAN_HIGH; break;  // Map Fan 4 to HIGH
-      case 0xB: result.fan_mode = climate::CLIMATE_FAN_HIGH; break;  // Max fan
+      case 0x8:
+        result.fan_mode = climate::CLIMATE_FAN_AUTO;
+        result.fan_state = FanMode::AUTO;
+        result.fan_speed_code = 0x00;
+        break;
+      case 0x9:
+        result.fan_mode = climate::CLIMATE_FAN_LOW;
+        result.fan_state = FanMode::LOW_SPEED;
+        result.fan_speed_code = 0x02;
+        break;
+      case 0xC:
+        result.fan_mode = climate::CLIMATE_FAN_LOW;
+        result.fan_state = FanMode::MID_LOW;
+        result.fan_speed_code = 0x06;
+        break;
+      case 0xA:
+        result.fan_mode = climate::CLIMATE_FAN_MEDIUM;
+        result.fan_state = FanMode::MID;
+        result.fan_speed_code = 0x03;
+        break;
+      case 0xD:
+        result.fan_mode = climate::CLIMATE_FAN_HIGH;
+        result.fan_state = FanMode::MID_HIGH;
+        result.fan_speed_code = 0x07;
+        break;
+      case 0xB:
+        result.fan_mode = climate::CLIMATE_FAN_HIGH;
+        result.fan_state = FanMode::HIGH_SPEED;
+        result.fan_speed_code = 0x05;
+        break;
       default: result.fan_mode = climate::CLIMATE_FAN_AUTO; break;
+    }
+    if (result.fan_state != FanMode::UNKNOWN) {
+      if (result.preset == climate::CLIMATE_PRESET_BOOST)
+        result.fan_state = FanMode::TURBO;
+      else if (buffer[33] & 0x80)
+        result.fan_state = FanMode::MUTE;
     }
 
     // Status byte 10 holds movement flags; bytes 51 and 52 hold range/position.

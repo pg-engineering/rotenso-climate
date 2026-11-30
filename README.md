@@ -153,6 +153,51 @@ climate:
       id: horizontal_vane
 ```
 
+### Fan speed control
+
+Each climate entity also creates a `<climate name> Fan speed` select with Auto, Low, Mid-Low, Mid, Mid-High, High, Turbo, and Mute. The select updates from AC status and supports all eight settings captured from the phone app. `Unknown` indicates an unrecognized status and cannot be selected as a command. The climate entity's standard fan controls remain available.
+
+To customize the select name or assign an ID, add the optional `fan_select` entry under the climate configuration:
+
+```yaml
+climate:
+  - platform: rotenso
+    uart_id: uart_bus
+    name: "Rotenso AC"
+    fan_select:
+      name: "Fan speed"
+      id: fan_speed
+```
+
+Rebuild and flash the ESPHome device to add the new select entity in Home Assistant.
+
+When the AC is in Dry mode, the component accepts Low fan speed only. ESPHome sends the native select's options to Home Assistant on connection, so its dropdown continues to display the other options. To show only Low in Dry mode, add this template select to Home Assistant's `configuration.yaml` and use the resulting `select.rotenso_fan_speed` entity in your dashboard. Replace the example climate and native select entity IDs with your own, and merge the entry into any existing `template:` section.
+
+```yaml
+template:
+  - select:
+      - name: "Rotenso fan speed"
+        unique_id: rotenso_fan_speed_filtered
+        availability: >-
+          {{ has_value('climate.rotenso_ac') and
+             has_value('select.rotenso_ac_fan_speed') }}
+        state: "{{ states('select.rotenso_ac_fan_speed') }}"
+        options: >-
+          {% if is_state('climate.rotenso_ac', 'dry') %}
+            {{ ['Low'] }}
+          {% else %}
+            {{ ['Turbo', 'High', 'Mid-High', 'Mid', 'Mid-Low', 'Low', 'Mute', 'Auto', 'Unknown'] }}
+          {% endif %}
+        select_option:
+          - action: select.select_option
+            target:
+              entity_id: select.rotenso_ac_fan_speed
+            data:
+              option: "{{ option }}"
+```
+
+Reload the Home Assistant template entities or restart Home Assistant after changing the configuration.
+
 
 ## Check for this WiFi module, if you have it, then it'll problably will work for you too
 

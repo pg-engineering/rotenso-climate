@@ -114,14 +114,18 @@ byte[11] bit 1 = 1 when the target has a .5 degree fraction
 
 For example, 20 °C uses byte 9 = `5B`; 20.5 °C also uses `5B` and adds `02` to byte 11. Horizontal swing adds `08` to byte 11 independently, so 20.5 °C with horizontal swing uses `0A` there. The captures include `08` and `0A` while horizontal swing is active; they are not inherently the whole-degree and half-degree values when horizontal swing is off.
 
-| ESPHome fan setting | SET byte 10, low 3 bits | Decoded status byte 8, high nibble |
+| Fan speed selector | SET byte 10, low 3 bits | Status byte 8, high nibble |
 | --- | --- | --- |
 | Auto | `00` | `8` |
-| Low | `02` | `9` or `C` |
-| Medium | `03` | `A` |
-| High | `05` | `B` or `D` |
+| Low | `02` | `9` |
+| Mid-Low | `06` | `C` |
+| Mid | `03` | `A` |
+| Mid-High | `07` | `D` |
+| High | `05` | `B` |
+| Turbo | `05` | `B` |
+| Mute | `02` | `9` |
 
-The captures also contain fan level 2 = `06` and fan level 4 = `07` in the SET field, but the component currently offers only its four ESPHome fan settings. Status decoding collapses levels 1/2 to Low and levels 4/5 to High.
+The SmartLife app capture uses SET byte 8 bit `40` for Turbo and bit `80` for Mute. Turbo retains the High fan code and Mute retains the Low fan code. The climate entity's standard fan settings still report Mid-Low as Low and Mid-High as High; the fan speed select distinguishes them.
 
 ## Vane mechanics
 
@@ -231,7 +235,7 @@ A SET response has command byte `03`; a GET/heartbeat response has command byte 
 | 30 | Varies | Unknown; not read. |
 | 31 | `FF` | Unknown; not read. |
 | 32 | `42` | Unknown; not read. This is **not** the SET frame's vertical byte. |
-| 33 | `00`, `80` | Unknown; not read. This is **not** the SET frame's horizontal byte. |
+| 33 | `00`, `80` | Bit `80` was set in the SmartLife app Mute response and cleared in adjacent Low and Auto responses. The component uses it to report Mute. This is **not** the SET frame's horizontal byte. |
 | 34 | Varies | Unknown; the workbook considered fan-speed correlation uncertain. Not read. |
 | 35 | Varies | Unknown; not read. |
 | 36 | Varies | Unknown; not read. |
@@ -268,6 +272,8 @@ The current parser reads the high and low nibbles separately:
 | --- | --- |
 | High: power / preset | `2` = Off / None; `3` = On / None; `7` = ECO; `B` = Boost; `F` = Boost (the capture notes suggest ECO + Boost). Other preset values fall back to None. |
 | Low: mode, while not Off | `1` = Cool, `2` = Fan Only, `3` = Dry, `4` = Heat, `5` = Auto. Unrecognized values fall back to Off. |
+
+The parser also reports ECO for status byte 33 bit `80`, observed when the SmartLife app selected Mute. Boost takes precedence if both indications are present.
 
 This direction uses **different mode values** than the SET frame: for example, SET `03` means Cool, while status low nibble `1` means Cool.
 

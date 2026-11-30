@@ -142,6 +142,11 @@ namespace esphome
       frame_[FRAME_LENGTH - 1] = checksum;
     }
 
+    void RotensoFrameBuilder::set_fan_speed_code(uint8_t code)
+    {
+      frame_[10] = (frame_[10] & 0xF8) | (code & 0x07);
+    }
+
     std::array<uint8_t, RotensoFrameBuilder::FRAME_LENGTH> RotensoFrameBuilder::build_frame()
     {
       update_checksum();
