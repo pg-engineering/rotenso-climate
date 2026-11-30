@@ -22,9 +22,10 @@ namespace esphome
 
     void RotensoFrameBuilder::from_climate_state(climate::ClimateMode mode, float target_temperature,
                                                 climate::ClimateFanMode fan_mode, climate::ClimatePreset preset,
-                                                const SwingState &vertical_swing, const SwingState &horizontal_swing)
+                                                const SwingState &vertical_swing, const SwingState &horizontal_swing,
+                                                bool display_on)
     {
-      frame_[7] = encode_power(mode != climate::CLIMATE_MODE_OFF);
+      frame_[7] = 0x20 | (display_on ? 0x40 : 0) | (mode != climate::CLIMATE_MODE_OFF ? 0x04 : 0);
       frame_[8] = encode_mode_preset(mode, preset);
       set_fan_speed(fan_mode);
       encode_temperature(target_temperature);
@@ -34,11 +35,6 @@ namespace esphome
       if (horizontal_swing.moving) frame_[11] |= 0x08;
       frame_[32] = vertical_swing.value & 0x1F;
       frame_[33] = 0x80 | (horizontal_swing.value & 0x3F);
-    }
-
-    uint8_t RotensoFrameBuilder::encode_power(bool power)
-    {
-      return power ? 0x64 : 0x60;
     }
 
     uint8_t RotensoFrameBuilder::encode_mode_preset(climate::ClimateMode mode, climate::ClimatePreset preset)

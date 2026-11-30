@@ -17,6 +17,11 @@ namespace esphome
     static constexpr uint32_t BUS_QUIET_MS = 50;
     static constexpr uint8_t MAX_CONTROL_RETRIES = 1;
 
+    void RotensoDisplaySwitch::write_state(bool state)
+    {
+      this->parent_->set_display_state(state);
+    }
+
     void RotensoClimate::setup()
     {
       ESP_LOGI(TAG, "Rotenso climate setup complete");
@@ -297,6 +302,8 @@ namespace esphome
           mode == climate::CLIMATE_MODE_DRY && (preset == climate::CLIMATE_PRESET_BOOST || preset == climate::CLIMATE_PRESET_ECO)
               ? climate::CLIMATE_PRESET_NONE : preset,
           change.has_vertical_swing ? change.vertical_swing : this->vertical_swing_,
+          change.has_horizontal_swing ? change.horizontal_swing : this->horizontal_swing_,
+          change.display_on.value_or(this->display_on_));
           change.has_horizontal_swing ? change.horizontal_swing : this->horizontal_swing_);
       uint8_t fan_speed_code = mode == climate::CLIMATE_MODE_DRY ? 0x02 :
           (change.has_fan_mode ? change.fan_speed_code : this->fan_speed_code_);
@@ -397,7 +404,8 @@ namespace esphome
                                      (parsed.fan_speed_code != 0xFF && change.fan_speed_code != parsed.fan_speed_code))) ||
             (change.has_preset && change.preset != parsed.preset) ||
             (change.has_vertical_swing && !swing_states_match(true, change.vertical_swing, parsed.vertical_swing)) ||
-            (change.has_horizontal_swing && !swing_states_match(false, change.horizontal_swing, parsed.horizontal_swing)))
+            (change.has_horizontal_swing && !swing_states_match(false, change.horizontal_swing, parsed.horizontal_swing)) ||
+            (change.display_on.has_value() && *change.display_on != parsed.display_on))
         {
           ESP_LOGW(TAG, "AC control response differs from the requested state");
           if (change.has_mode && change.mode != parsed.mode)
@@ -413,6 +421,8 @@ namespace esphome
             ESP_LOGW(TAG, "  Vertical louver: requested %s, reported %s", swing_option_from_state(true, change.vertical_swing), swing_option_from_state(true, parsed.vertical_swing));
           if (change.has_horizontal_swing && !swing_states_match(false, change.horizontal_swing, parsed.horizontal_swing))
             ESP_LOGW(TAG, "  Horizontal louver: requested %s, reported %s", swing_option_from_state(false, change.horizontal_swing), swing_option_from_state(false, parsed.horizontal_swing));
+          if (change.display_on.has_value() && *change.display_on != parsed.display_on)
+            ESP_LOGW(TAG, "  Display: requested %d, reported %d", *change.display_on, parsed.display_on);
         }
       }
 
@@ -424,6 +434,7 @@ namespace esphome
       this->preset = parsed.preset;
       this->vertical_swing_ = parsed.vertical_swing;
       this->horizontal_swing_ = parsed.horizontal_swing;
+      this->display_on_ = parsed.display_on;
       this->swing_mode = parsed.vertical_swing.moving
           ? (parsed.horizontal_swing.moving ? climate::CLIMATE_SWING_BOTH : climate::CLIMATE_SWING_VERTICAL)
           : (parsed.horizontal_swing.moving ? climate::CLIMATE_SWING_HORIZONTAL : climate::CLIMATE_SWING_OFF);
@@ -431,8 +442,8 @@ namespace esphome
         this->vertical_swing_select_->publish_swing_state(this->vertical_swing_);
       if (this->horizontal_swing_select_ != nullptr)
         this->horizontal_swing_select_->publish_swing_state(this->horizontal_swing_);
-      if (this->fan_select_ != nullptr)
-        this->fan_select_->publish_fan_state(this->fan_state_);
+      if (this->display_switch_ != nullptr)
+        this->display_switch_->publish_state(this->display_on_);
       this->have_state_ = true;
       if (frame[3] == 0x04 || (control_response && !refresh_after_retry))
         this->need_status_refresh_ = false;

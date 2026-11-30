@@ -42,6 +42,7 @@ For the current command and status byte maps, captured examples, and remaining u
 - [x] Preset selection (Eco, Turbo)
 - [x] Set temperature with decimal (0.5\*C changes)
 - [x] Vertical and horizontal vane position and swing range
+- [x] Indoor display on/off
 
 ## ToDo:
 
@@ -109,6 +110,16 @@ external_components:
 ```
 
 For an existing local installation, update the copied files from `components/rotenso` or switch to the GitHub source; copying the repository root into `custom_components/rotenso` will no longer work.
+
+### Indoor display
+
+Each climate entity adds a Home Assistant switch named `<climate name> Display`. It controls the indoor display independently of AC power and follows the display setting reported by the AC. To customize the name or use the switch in ESPHome automations, add this under your existing Rotenso climate entry:
+
+```yaml
+    display_switch:
+      name: "Indoor display"
+      id: rotenso_display
+```
 
 ### Vane controls
 
