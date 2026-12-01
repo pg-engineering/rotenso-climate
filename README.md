@@ -48,7 +48,7 @@ For the current command and status byte maps, captured examples, and remaining u
 ## ToDo:
 
 ### ESPHome
-
+- [ ] Expose Auto Mode
 - [ ] Expose Dry Mode
 - [ ] Function Sleep
 
