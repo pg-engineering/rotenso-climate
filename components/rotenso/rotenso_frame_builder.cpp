@@ -23,9 +23,9 @@ namespace esphome
     void RotensoFrameBuilder::from_climate_state(climate::ClimateMode mode, float target_temperature,
                                                 climate::ClimateFanMode fan_mode, climate::ClimatePreset preset,
                                                 const SwingState &vertical_swing, const SwingState &horizontal_swing,
-                                                bool display_on)
+                                                bool display_on, bool beeper_on)
     {
-      frame_[7] = 0x20 | (display_on ? 0x40 : 0) | (mode != climate::CLIMATE_MODE_OFF ? 0x04 : 0);
+      frame_[7] = (beeper_on ? 0x20 : 0) | (display_on ? 0x40 : 0) | (mode != climate::CLIMATE_MODE_OFF ? 0x04 : 0);
       frame_[8] = encode_mode_preset(mode, preset);
       set_fan_speed(fan_mode);
       encode_temperature(target_temperature);

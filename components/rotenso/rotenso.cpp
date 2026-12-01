@@ -22,6 +22,11 @@ namespace esphome
       this->parent_->set_display_state(this->display_on_);
     }
 
+    void RotensoBeeperSwitch::write_state(bool state)
+    {
+      this->parent_->set_beeper_state(state);
+    }
+
     void RotensoClimate::setup()
     {
       ESP_LOGI(TAG, "Rotenso climate setup complete");
@@ -304,7 +309,8 @@ namespace esphome
               ? climate::CLIMATE_PRESET_NONE : preset,
           change.has_vertical_swing ? change.vertical_swing : this->vertical_swing_,
           change.has_horizontal_swing ? change.horizontal_swing : this->horizontal_swing_,
-          change.display_on.value_or(true));
+          change.display_on.value_or(true),
+          change.beeper_on.value_or(this->beeper_on_));
 
       uint8_t fan_speed_code = mode == climate::CLIMATE_MODE_DRY ? 0x02 :
           (change.has_fan_mode ? change.fan_speed_code : this->fan_speed_code_);
@@ -445,6 +451,10 @@ namespace esphome
         this->horizontal_swing_select_->publish_swing_state(this->horizontal_swing_);
       if (this->fan_select_ != nullptr)
         this->fan_select_->publish_fan_state(this->fan_state_);
+      if (control_response && this->in_flight_control_.beeper_on.has_value())
+        this->beeper_on_ = *this->in_flight_control_.beeper_on;
+      if (this->beeper_switch_ != nullptr)
+        this->beeper_switch_->publish_state(this->beeper_on_);
       this->have_state_ = true;
       if (frame[3] == 0x04 || (control_response && !refresh_after_retry))
         this->need_status_refresh_ = false;

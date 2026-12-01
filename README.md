@@ -43,16 +43,13 @@ For the current command and status byte maps, captured examples, and remaining u
 - [x] Set temperature with decimal (0.5\*C changes)
 - [x] Vertical and horizontal vane position and swing range
 - [x] Indoor display on/off buttons
+- [x] Beeper on/off switch
 
 ## ToDo:
 
 ### ESPHome
 
 - [ ] Expose Dry Mode
-
-### Common AC functionality:
-
-- [ ] On/Off Beeper
 - [ ] Function Sleep
 
 ### For some AC Units:
@@ -121,6 +118,16 @@ Each climate entity adds two Home Assistant buttons named `<climate name> Displa
     display_on_button:
       name: "Indoor display on"
       id: rotenso_display_on
+```
+
+### Beeper
+
+Each climate entity adds a Home Assistant switch named `<climate name> Beeper`. Turning it off silences the indoor unit's beep on subsequent commands. The AC does not report the beeper state in its UART status frames, so the switch tracks the last requested state (defaulting to on at startup). To customize its name or use it in ESPHome automations, add this under your existing Rotenso climate entry:
+
+```yaml
+    beeper_switch:
+      name: "Beeper"
+      id: rotenso_beeper
 ```
 
 ### Vane controls

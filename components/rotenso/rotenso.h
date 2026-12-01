@@ -8,6 +8,7 @@
 #include "esphome/components/button/button.h"
 #include "esphome/components/climate/climate.h"
 #include "esphome/components/sensor/sensor.h"
+#include "esphome/components/switch/switch.h"
 #include "esphome/components/uart/uart.h"
 #include "rotenso_frame_builder.h"
 #include "rotenso_fan_select.h"
@@ -28,6 +29,15 @@ class RotensoDisplayButton : public button::Button {
   void press_action() override;
   RotensoClimate *parent_{nullptr};
   bool display_on_{true};
+};
+
+class RotensoBeeperSwitch : public switch_::Switch {
+ public:
+  void set_parent(RotensoClimate *parent) { this->parent_ = parent; }
+
+ protected:
+  void write_state(bool state) override;
+  RotensoClimate *parent_{nullptr};
 };
 
 class RotensoClimate : public climate::Climate, public PollingComponent, public uart::UARTDevice {
@@ -58,6 +68,11 @@ class RotensoClimate : public climate::Climate, public PollingComponent, public 
     button->set_parent(this, true);
   }
   void set_display_state(bool state) { this->pending_control_.display_on = state; }
+  void set_beeper_switch(RotensoBeeperSwitch *beeper) {
+    this->beeper_switch_ = beeper;
+    beeper->set_parent(this);
+  }
+  void set_beeper_state(bool state) { this->pending_control_.beeper_on = state; }
   SwingState get_swing_state(bool vertical) const {
     return vertical ? this->vertical_swing_ : this->horizontal_swing_;
   }
@@ -90,10 +105,11 @@ class RotensoClimate : public climate::Climate, public PollingComponent, public 
     SwingState vertical_swing;
     SwingState horizontal_swing;
     std::optional<bool> display_on;
+    std::optional<bool> beeper_on;
 
     bool any() const {
       return has_mode || has_temperature || has_fan_mode || has_preset || has_vertical_swing || has_horizontal_swing ||
-             display_on.has_value();
+             display_on.has_value() || beeper_on.has_value();
     }
   };
 
@@ -119,6 +135,8 @@ class RotensoClimate : public climate::Climate, public PollingComponent, public 
   RotensoSwingSelect *horizontal_swing_select_{nullptr};
   RotensoDisplayButton *display_off_button_{nullptr};
   RotensoDisplayButton *display_on_button_{nullptr};
+  RotensoBeeperSwitch *beeper_switch_{nullptr};
+  bool beeper_on_{true};
   std::array<uint8_t, RotensoFrameBuilder::FRAME_LENGTH> control_frame_{};
   std::vector<uint8_t> rx_buffer_;
 };
