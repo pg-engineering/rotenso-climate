@@ -10,6 +10,7 @@ namespace rotenso {
 
 struct ParsedClimateState {
     bool valid = false;
+    bool display_on = false;
     esphome::climate::ClimateMode mode;
     esphome::climate::ClimateFanMode fan_mode;
     FanMode fan_state{FanMode::UNKNOWN};

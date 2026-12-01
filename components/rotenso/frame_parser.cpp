@@ -15,13 +15,15 @@ ParsedClimateState parse_status(const std::vector<uint8_t> &buffer) {
       return result;
     }
   
-    uint8_t state_mode_byte = buffer[7];  // adjust index if needed
+    uint8_t state_mode_byte = buffer[7];
+    result.display_on = (state_mode_byte & 0x20) != 0;
 
-    uint8_t state_nibble = (state_mode_byte & 0xF0) >> 4;
+    // Remove the display bit from power/preset decoding by normalizing to the display-on codes.
+    uint8_t state_nibble = ((state_mode_byte | 0x20) & 0xF0) >> 4;
     uint8_t mode_nibble = (state_mode_byte & 0x0F);
 
     //parse climate mode
-    if (state_nibble == 0x2) {
+    if ((state_mode_byte & 0x10) == 0) {
         result.mode = climate::CLIMATE_MODE_OFF;
       } else {
         switch (mode_nibble) {

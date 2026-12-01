@@ -48,7 +48,7 @@ BB 00 01 04 02 01 00 BD
 
 ## SET command sent to the AC: 39 bytes
 
-Each SET is a snapshot containing the current power, mode, target temperature, fan and vane settings. The component starts from its latest accepted state, applies queued changes, then builds the frame. Fields not implemented by this component are currently sent as fixed values; this does **not** mean their possible AC-side settings are preserved.
+Each SET is a snapshot containing the current power, mode, target temperature, fan, vane and display settings. The component starts from its latest accepted state, applies queued changes, then builds the frame. Fields not implemented by this component are currently sent as fixed values; this does **not** mean their possible AC-side settings are preserved.
 
 | Byte | Sent value | Meaning / current behavior |
 | ---: | --- | --- |
@@ -59,7 +59,7 @@ Each SET is a snapshot containing the current power, mode, target temperature, f
 | 4 | `21` | Payload length: `0x21` = 33 bytes, at offsets 5–37. |
 | 5 | `00` | Fixed by builder; meaning unknown. |
 | 6 | `00` | Fixed by builder; meaning unknown. |
-| 7 | `60` / `64` | Power: bit 2 (`04`) off/on. Other bits are held in the `60` base value; their individual functions are not controlled here. |
+| 7 | `00`, `04`, `20`, `24`, `40`, `44`, `60`, `64` | Bit 2 (`04`) controls AC power. Bit 5 (`20`) enables the indoor beeper/buzzer. Bit 6 (`40`) controls the indoor display. |
 | 8 | Varies | Preset/flag bits in the high nibble and operating mode in the low nibble; see below. |
 | 9 | `50`–`5F` | Encoded whole target temperature; see below. |
 | 10 | Varies | Fan speed in bits 0–2; vertical swing enabled with mask `38` in bits 3–5. |
@@ -93,6 +93,16 @@ Each SET is a snapshot containing the current power, mode, target temperature, f
 | 38 | Varies | XOR of bytes 0–37. |
 
 The spreadsheet's SET annotation describes the checksum as XOR of bytes 0–38. Byte 38 is the checksum itself: XOR bytes 0–37 to **calculate** it, or XOR bytes 0–38 to **verify** that the result is zero.
+
+### Indoor display
+
+In `Rotenso.xlsx`, the SET clears byte 7 bit 6 (`40`), giving `24`. The other SET sets it again, giving `64`. Both commands keep the AC power bit (`04`) set. The only other difference is the XOR checksum at byte 38 (`E0` versus `A0`).
+
+The corresponding AC replies report byte 7 as `12` and `32`. The two GET replies before and after the first SET show the same `32` → `12` transition. Status byte 7 bit 5 (`20`) reports the display setting, while bit 4 (`10`) reports AC power. However, when a subsequent non-display command is sent (even with byte 7 = `24`), the AC physically turns its display back on while continuing to report `12` in status responses. Because of this, the ESPHome component exposes separate stateless display-off and display-on buttons and sends `display_on = true` (`64`/`60`) on all other commands.
+
+### Beeper / buzzer
+
+SET byte 7 bit 5 (`20`) controls the indoor unit's beeper (`1` = enabled, `0` = muted). When muted in SmartLife, subsequent SET commands keep bit 5 cleared (for example `04` instead of `24` when display is off). The 61-byte AC status response does not contain a beeper state bit, so the ESPHome `beeper_switch` tracks the requested state and carries it into subsequent SET commands.
 
 ### SET byte 8: mode and preset
 
@@ -209,7 +219,7 @@ A SET response has command byte `03`; a GET/heartbeat response has command byte 
 | 4 | `37` | Payload length: `0x37` = 55 bytes, at offsets 5–59. |
 | 5 | `04` | Payload marker in these captures; not independently checked by the state parser. |
 | 6 | `00` | Unknown; not read. |
-| 7 | Varies | Power/preset high nibble and operating-mode low nibble; see below. |
+| 7 | Varies | Display, power and preset flags in the high nibble and operating mode in the low nibble. |
 | 8 | Varies | Fan status high nibble and target temperature low nibble; see below. |
 | 9 | `00`, `02` | Half-degree indicator; current parser adds 0.5 °C when `(byte & 0F) == 02`. |
 | 10 | `00`, `20`, `40`, `60` | Horizontal moving = bit 5 (`20`); vertical moving = bit 6 (`40`). |
@@ -270,7 +280,7 @@ The current parser reads the high and low nibbles separately:
 
 | Nibble | Values currently decoded |
 | --- | --- |
-| High: power / preset | `2` = Off / None; `3` = On / None; `7` = ECO; `B` = Boost; `F` = Boost (the capture notes suggest ECO + Boost). Other preset values fall back to None. |
+| High: display / power / preset | Bit `20` is display enabled and bit `10` is AC power. With the display bit set, high nibble `2` = Off / None, `3` = On / None, `7` = ECO, `B` or `F` = Boost. Clearing the display bit preserves power and preset decoding. Other preset values fall back to None. |
 | Low: mode, while not Off | `1` = Cool, `2` = Fan Only, `3` = Dry, `4` = Heat, `5` = Auto. Unrecognized values fall back to Off. |
 
 The parser also reports ECO for status byte 33 bit `80`, observed when the SmartLife app selected Mute. Boost takes precedence if both indications are present.
@@ -296,7 +306,7 @@ The following fields are described by [AC-hack](https://github.com/adaasch/AC-ha
 
 | Frame and byte | Reported meaning in the related implementation | Status here |
 | --- | --- | --- |
-| SET 7 | Bits `20` and `40` may control the buzzer and display. | The current builder always sets both bits; the individual effects have not been verified here. |
+| SET 7 | Bit `20` may control the buzzer. | Held set by the builder. |
 | SET 19 | Sleep-mode selection. | Always sent as `00`; not implemented here. |
 | Status 9 | Bits `40` and `80` may indicate armed off/on timers. | Current parser only checks the low nibble for half degrees. |
 | Status 11–12 | Possible off-timer hours and minutes. | Both were `00` in the analyzed captures; not parsed. |
@@ -312,7 +322,7 @@ Known limits of the map:
 
 - Most payload bytes are still unknown. `00` or a constant in these samples does not prove “reserved”.
 - The builder creates a full snapshot but only preserves fields represented in this component. Other AC settings may be overwritten by its fixed values.
-- The current code does not decode the room-temperature fields or implement timers, sleep, display control, or beeper control.
+- The current code does not decode the room-temperature fields or implement timers, sleep, or beeper control.
 - `Stopped` uses zero for the selected axis without specifying a known fixed position; the exact physical stopping behavior is determined by the AC.
 - The `0x09` response and other message types are not decoded by this component.
 - Fixed-position numbers are UI labels; actual angles and the validity of the mapping on other AC models remain unverified.

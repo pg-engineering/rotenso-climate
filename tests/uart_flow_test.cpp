@@ -756,7 +756,128 @@ static void test_leaving_dry_mode_allows_queued_fan_change() {
   assert((climate.transmitted.back()[10] & 0x07) == 0x05);
 }
 
+static void test_display_buttons() {
+  fake_millis = 0;
+  TestClimate ac;
+  rotenso::RotensoDisplayButton display_off;
+  rotenso::RotensoDisplayButton display_on;
+  rotenso::RotensoFanSelect fan;
+  ac.set_display_off_button(&display_off);
+  ac.set_display_on_button(&display_on);
+  ac.set_fan_select(&fan);
+  ac.setup();
+  tick(ac, 0);
+  receive(ac, status(0x04, CLIMATE_MODE_FAN_ONLY, CLIMATE_FAN_LOW, 22.5f), 273);
+  assert(fan.state == "Low");
+
+  display_off.press();
+  tick(ac, 323);
+  const auto off_command = ac.transmitted.back();
+  assert(off_command[7] == 0x24);
+  assert_checksum(off_command);
+
+  auto off_response = status(0x03, CLIMATE_MODE_FAN_ONLY, CLIMATE_FAN_LOW, 22.5f);
+  off_response[7] ^= 0x20;  // The capture reports 0x12 with the display off.
+  off_response.back() ^= 0x20;
+  receive(ac, off_response, 596);
+  assert(ac.mode == CLIMATE_MODE_FAN_ONLY);
+
+  ClimateCall temperature;
+  temperature.target_temperature = 23.5f;
+  ac.call(temperature);
+  tick(ac, 646);
+  // Non-display commands always send display=ON (0x64) instead of carrying a stale display-off bit.
+  assert(ac.transmitted.back()[7] == 0x64);
+  assert_checksum(ac.transmitted.back());
+  receive(ac, status(0x03, CLIMATE_MODE_FAN_ONLY, CLIMATE_FAN_LOW, 23.5f), 919);
+
+  display_off.press();
+  tick(ac, 969);
+  assert(ac.transmitted.back()[7] == 0x24);
+  assert_checksum(ac.transmitted.back());
+  receive(ac, off_response, 1100);
+
+  display_on.press();
+  tick(ac, 1150);
+  assert(ac.transmitted.back()[7] == 0x64);
+  assert_checksum(ac.transmitted.back());
+  receive(ac, status(0x03, CLIMATE_MODE_FAN_ONLY, CLIMATE_FAN_LOW, 23.5f), 1300);
+
+  auto powered_off = status(0x04, CLIMATE_MODE_OFF, CLIMATE_FAN_LOW, 23.5f);
+  powered_off[7] ^= 0x20;
+  powered_off.back() ^= 0x20;
+  receive(ac, powered_off, 1500);
+  assert(ac.mode == CLIMATE_MODE_OFF);
+  display_off.press();
+  tick(ac, 1550);
+  assert(ac.transmitted.back()[7] == 0x20);
+  assert_checksum(ac.transmitted.back());
+  receive(ac, powered_off, 1600);
+
+  display_on.press();
+  tick(ac, 1650);
+  assert(ac.transmitted.back()[7] == 0x60);
+  assert_checksum(ac.transmitted.back());
+  receive(ac, status(0x03, CLIMATE_MODE_OFF, CLIMATE_FAN_LOW, 23.5f), 1700);
+
+  fan.control("High");
+  tick(ac, 1750);
+  assert(ac.transmitted.back()[7] == 0x60);
+  assert_checksum(ac.transmitted.back());
+  receive(ac, status(0x03, CLIMATE_MODE_OFF, CLIMATE_FAN_HIGH, 23.5f), 1800);
+  assert(fan.state == "High");
+}
+
+static void test_beeper_switch() {
+  fake_millis = 0;
+  TestClimate ac;
+  rotenso::RotensoBeeperSwitch beeper;
+  rotenso::RotensoDisplayButton display_off;
+  rotenso::RotensoFanSelect fan;
+  ac.set_beeper_switch(&beeper);
+  ac.set_display_off_button(&display_off);
+  ac.set_fan_select(&fan);
+  ac.setup();
+  tick(ac, 0);
+  receive(ac, status(0x04, CLIMATE_MODE_FAN_ONLY, CLIMATE_FAN_LOW, 20.0f), 273);
+  assert(beeper.state);
+
+  // Turning beeper off clears bit 0x20 in SET byte[7] (0x64 -> 0x44 with display on).
+  beeper.turn_off();
+  tick(ac, 323);
+  assert(ac.transmitted.back()[7] == 0x44);
+  assert_checksum(ac.transmitted.back());
+  receive(ac, status(0x03, CLIMATE_MODE_FAN_ONLY, CLIMATE_FAN_LOW, 20.0f), 596);
+  assert(!beeper.state);
+
+  // Subsequent non-beeper commands must preserve beeper=OFF (bit 0x20 cleared).
+  fan.control("High");
+  tick(ac, 646);
+  assert(ac.transmitted.back()[7] == 0x44);
+  assert_checksum(ac.transmitted.back());
+  receive(ac, status(0x03, CLIMATE_MODE_FAN_ONLY, CLIMATE_FAN_HIGH, 20.0f), 919);
+  assert(!beeper.state);
+
+  // Display off while beeper is off clears both 0x40 and 0x20 -> 0x04 (matches capture).
+  display_off.press();
+  tick(ac, 969);
+  assert(ac.transmitted.back()[7] == 0x04);
+  assert_checksum(ac.transmitted.back());
+  receive(ac, status(0x03, CLIMATE_MODE_FAN_ONLY, CLIMATE_FAN_HIGH, 20.0f), 1242);
+  assert(!beeper.state);
+
+  // Turning beeper back on restores bit 0x20 -> 0x64.
+  beeper.turn_on();
+  tick(ac, 1292);
+  assert(ac.transmitted.back()[7] == 0x64);
+  assert_checksum(ac.transmitted.back());
+  receive(ac, status(0x03, CLIMATE_MODE_FAN_ONLY, CLIMATE_FAN_HIGH, 20.0f), 1565);
+  assert(beeper.state);
+}
+
 int main() {
+  test_display_buttons();
+  test_beeper_switch();
   test_initial_state_fragmentation_and_preserved_fan();
   test_rapid_changes_and_old_heartbeat();
   test_changes_are_coalesced_while_initial_state_is_pending();
