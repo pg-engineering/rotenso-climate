@@ -111,7 +111,7 @@ SET byte 7 bit 5 (`20`) controls the indoor unit's beeper (`1` = enabled, `0` = 
 | Low nibble: mode | `01` heat, `02` dry, `03` cool, `07` fan only, `08` auto/default. Off is selected with byte 7; the low nibble defaults to `08`. |
 | High nibble: preset | `00` none, `40` boost/turbo, `80` ESPHome ECO (called **low noise** in the builder's comment), `10` comfort/health in the encoder. |
 
-Only Off, Heat, Cool, and Fan Only modes and None, ECO, and Boost presets are currently exposed in the component traits. The encoder contains additional cases, but that does not make them selectable in the default Home Assistant interface. In particular, the component's `ECO` label maps to the `80` low-noise flag in SET byte 8; do not assume it is the AC's separate energy-saving ECO function without further verification.
+Off, Heat, Cool, Dry, Fan Only, and Auto modes and None, ECO, and Boost presets are exposed in the component traits. The encoder contains additional preset cases (such as `10` comfort/health), which are not exposed in the default Home Assistant interface. In particular, the component's `ECO` label maps to the `80` low-noise flag in SET byte 8; do not assume it is the AC's separate energy-saving ECO function without further verification.
 
 ### SET temperature and fan
 
