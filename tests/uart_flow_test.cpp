@@ -18,6 +18,7 @@ using esphome::rotenso::SwingState;
 class TestClimate : public RotensoClimate {
  public:
   void call(const ClimateCall &call) { this->control(call); }
+  ClimateTraits get_traits() { return this->traits(); }
 };
 
 static std::vector<uint8_t> status(uint8_t command, ClimateMode mode, ClimateFanMode fan,
@@ -31,7 +32,7 @@ static std::vector<uint8_t> status(uint8_t command, ClimateMode mode, ClimateFan
   frame[4] = 55;
   frame[5] = 0x04;
   uint8_t mode_code = mode == CLIMATE_MODE_HEAT ? 4 : mode == CLIMATE_MODE_FAN_ONLY ? 2 :
-                      mode == CLIMATE_MODE_DRY ? 3 : 1;
+                      mode == CLIMATE_MODE_DRY ? 3 : mode == CLIMATE_MODE_AUTO ? 5 : 1;
   uint8_t state = mode == CLIMATE_MODE_OFF ? 0x20 : preset == CLIMATE_PRESET_ECO ? 0x70 :
                                                    preset == CLIMATE_PRESET_BOOST ? 0xB0 : 0x30;
   frame[7] = state | mode_code;
@@ -875,9 +876,44 @@ static void test_beeper_switch() {
   assert(beeper.state);
 }
 
+static void test_dry_and_auto_modes_supported_and_selectable() {
+  fake_millis = 0;
+  TestClimate ac;
+  const auto traits = ac.get_traits();
+  assert(traits.supports_mode(CLIMATE_MODE_OFF));
+  assert(traits.supports_mode(CLIMATE_MODE_HEAT));
+  assert(traits.supports_mode(CLIMATE_MODE_COOL));
+  assert(traits.supports_mode(CLIMATE_MODE_DRY));
+  assert(traits.supports_mode(CLIMATE_MODE_FAN_ONLY));
+  assert(traits.supports_mode(CLIMATE_MODE_AUTO));
+
+  ac.setup();
+  tick(ac, 0);
+  receive(ac, status(0x04, CLIMATE_MODE_COOL, CLIMATE_FAN_AUTO, 22.0f), 273);
+
+  ClimateCall to_dry;
+  to_dry.mode = CLIMATE_MODE_DRY;
+  ac.call(to_dry);
+  tick(ac, 323);
+  assert((ac.transmitted.back()[8] & 0x0F) == 0x02);
+  assert_checksum(ac.transmitted.back());
+  receive(ac, status(0x03, CLIMATE_MODE_DRY, CLIMATE_FAN_LOW, 22.0f), 596);
+  assert(ac.mode == CLIMATE_MODE_DRY);
+
+  ClimateCall to_auto;
+  to_auto.mode = CLIMATE_MODE_AUTO;
+  ac.call(to_auto);
+  tick(ac, 646);
+  assert((ac.transmitted.back()[8] & 0x0F) == 0x08);
+  assert_checksum(ac.transmitted.back());
+  receive(ac, status(0x03, CLIMATE_MODE_AUTO, CLIMATE_FAN_AUTO, 22.0f), 919);
+  assert(ac.mode == CLIMATE_MODE_AUTO);
+}
+
 int main() {
   test_display_buttons();
   test_beeper_switch();
+  test_dry_and_auto_modes_supported_and_selectable();
   test_initial_state_fragmentation_and_preserved_fan();
   test_rapid_changes_and_old_heartbeat();
   test_changes_are_coalesced_while_initial_state_is_pending();

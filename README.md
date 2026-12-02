@@ -36,7 +36,7 @@ For the current command and status byte maps, captured examples, and remaining u
 ## What's working
 
 - [x] Receiving state updates
-- [x] Mode selection (Off, Cool, Heat, Fan)
+- [x] Mode selection (Off, Cool, Heat, Dry, Fan, Auto)
 - [x] Set fan speed (Auto, Low, Mid, High)
 - [x] Custom Fan speed setting (Fan speed from 1-5, auto, mute, turbo) instead of mapping to ESPHome default ones
 - [x] Preset selection (Eco, Turbo)
@@ -48,8 +48,6 @@ For the current command and status byte maps, captured examples, and remaining u
 ## ToDo:
 
 ### ESPHome
-- [ ] Expose Auto Mode
-- [ ] Expose Dry Mode
 - [ ] Function Sleep
 
 ### For some AC Units:

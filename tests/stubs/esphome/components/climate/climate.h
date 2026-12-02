@@ -1,8 +1,10 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <initializer_list>
 #include <optional>
+#include <vector>
 
 namespace esphome {
 namespace climate {
@@ -32,7 +34,11 @@ class ClimateCall {
 
 class ClimateTraits {
  public:
-  void set_supported_modes(std::initializer_list<ClimateMode>) {}
+  std::vector<ClimateMode> supported_modes;
+  void set_supported_modes(std::initializer_list<ClimateMode> modes) { this->supported_modes = modes; }
+  bool supports_mode(ClimateMode mode) const {
+    return std::find(this->supported_modes.begin(), this->supported_modes.end(), mode) != this->supported_modes.end();
+  }
   void set_supported_fan_modes(std::initializer_list<ClimateFanMode>) {}
   void set_supported_presets(std::initializer_list<ClimatePreset>) {}
   void set_supported_swing_modes(std::initializer_list<ClimateSwingMode>) {}
